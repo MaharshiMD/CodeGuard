@@ -3067,8 +3067,8 @@ body.light-mode .sub-stat h4 {
 }
 
 .settings-nav-item.active {
-    background: rgba(100, 255, 218, 0.1);
-    color: #64ffda;
+    background: color-mix(in srgb, var(--primary) 15%, transparent);
+    color: var(--primary);
     font-weight: 500;
 }
 .settings-nav-item.active i {
@@ -3926,4 +3926,52 @@ body.light-mode .bulk-explanation-side {
 @keyframes fadeInBlock {
   from { opacity: 0; transform: scale(0.8); }
   to { opacity: 1; transform: scale(1); }
+} 
+
+/* ===================================================
+   SYSTEM THEME VARIABLES (DYNAMIC ACCENT COLORS)
+   =================================================== */
+
+/* Dark Mode Variants */
+body[data-accent="cyan"] {
+    --primary: #00f0ff;
+    --cyan: #00f0ff;
+    --primary-cyan: #00f0ff;
+}
+body[data-accent="purple"] {
+    --primary: #bd93f9;
+    --cyan: #bd93f9;
+    --primary-cyan: #bd93f9;
+}
+body[data-accent="green"] {
+    --primary: #50fa7b;
+    --cyan: #50fa7b;
+    --primary-cyan: #50fa7b;
+}
+body[data-accent="pink"] {
+    --primary: #ff79c6;
+    --cyan: #ff79c6;
+    --primary-cyan: #ff79c6;
+}
+
+/* Light Mode Overrides */
+body.light-mode[data-accent="cyan"] {
+    --primary: #0284c7;
+    --cyan: #0284c7;
+    --primary-cyan: #0284c7;
+}
+body.light-mode[data-accent="purple"] {
+    --primary: #7e22ce;
+    --cyan: #7e22ce;
+    --primary-cyan: #7e22ce;
+}
+body.light-mode[data-accent="green"] {
+    --primary: #15803d;
+    --cyan: #15803d;
+    --primary-cyan: #15803d;
+}
+body.light-mode[data-accent="pink"] {
+    --primary: #be185d;
+    --cyan: #be185d;
+    --primary-cyan: #be185d;
 } 

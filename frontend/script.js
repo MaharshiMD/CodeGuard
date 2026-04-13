@@ -4,7 +4,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import { getAuth, GoogleAuthProvider, GithubAuthProvider, OAuthProvider, signInWithPopup, signOut, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-functions.js";
-import { getFirestore, doc, setDoc, getDoc, collection, query, orderBy, limit, getDocs, deleteDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { getFirestore, doc, setDoc, getDoc, collection, query, orderBy, limit, getDocs, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 import { GoogleGenerativeAI } from "https://esm.run/@google/generative-ai";
 
 // ==========================================
@@ -21,7 +21,7 @@ const firebaseConfig = {
 };
 
 // ⚠️ YOUR API KEY (Preserved from your snippet)
-const GEMINI_API_KEY = "AIzaSyA-NUndTIebwt2H8VRgFA0Za0ml6kINZ5Y";
+const GEMINI_API_KEY = "AIzaSyCkSO_MTZaUuTeI3T3rck0-ljYoxcpNEuA";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -165,6 +165,20 @@ onAuthStateChanged(auth, (user) => {
             window.location.href = "dashboard.html";
             return;
         }
+
+        // Adjust public page nav bar for logged-in users
+        if (!isDashboard && !isReport) {
+            const loginBtn = document.querySelector('.nav-links a[href="login.html"]');
+            const signupBtn = document.querySelector('.nav-links a[href="signup.html"]');
+            if (loginBtn) {
+                loginBtn.href = "dashboard.html";
+                loginBtn.textContent = "Dashboard";
+            }
+            if (signupBtn) {
+                signupBtn.style.display = "none";
+            }
+        }
+
         // Top right profile bar
         const n = document.getElementById("user-name");
         const avatar = document.getElementById("user-avatar");
@@ -176,6 +190,15 @@ onAuthStateChanged(auth, (user) => {
         const setEmail = document.getElementById("setting-email");
         if (setDisplayName) setDisplayName.value = user.displayName || "Unknown Name";
         if (setEmail) setEmail.value = user.email || "No email available";
+
+        // Update last login timestamp and basic info in Firestore
+        setDoc(doc(db, "users", user.uid), {
+            uid: user.uid,
+            email: user.email || "",
+            displayName: user.displayName || "Unknown",
+            photoURL: user.photoURL || "",
+            lastLogin: new Date().toISOString()
+        }, { merge: true }).catch(err => console.error("Error updating user info:", err));
 
         // Fetch API key if exists
         getDoc(doc(db, "users", user.uid)).then((docSnap) => {
@@ -191,43 +214,125 @@ onAuthStateChanged(auth, (user) => {
         if(window.loadSettings) window.loadSettings();
         if(window.calculateStorageQuota) window.calculateStorageQuota();
         
-        // Sync history from Firestore on login
-        syncHistoryFromFirestore(user);
+        // Enforce Data Retention Policy
+        enforceDataRetention(user);
+
+        // Setup real-time history sync from Firestore Database
+        setupRealtimeHistory(user);
     }
 });
 
-async function syncHistoryFromFirestore(user) {
+let unsubscribeHistory = null;
+function setupRealtimeHistory(user) {
+    if (unsubscribeHistory) {
+        unsubscribeHistory();
+        unsubscribeHistory = null;
+    }
     if (!user) return;
+    
     try {
         const historyRef = collection(db, "users", user.uid, "history");
         const q = query(historyRef, orderBy("timestamp", "desc"), limit(50));
-        const querySnapshot = await getDocs(q);
-        const firestoreHistory = [];
-        querySnapshot.forEach((doc) => {
-            const data = doc.data();
-            // Remove timestamp used for sorting before merging into local format if needed
-            delete data.timestamp;
-            firestoreHistory.push(data);
-        });
-
-        if (firestoreHistory.length > 0) {
-            let localHistory = JSON.parse(localStorage.getItem(window.getHistoryKey()) || "[]");
-            // Merge Firestore history with local, ensuring IDs are unique
-            const combined = [...firestoreHistory, ...localHistory];
-            const unique = [];
-            const seen = new Set();
-            for(const item of combined) {
-                if(!seen.has(item.id)) {
-                    unique.push(item);
-                    seen.add(item.id);
-                }
-            }
-            localStorage.setItem(window.getHistoryKey(), JSON.stringify(unique.slice(0, 50)));
-            // Trigger UI update if we're on a dashboard section
+        
+        // Listen to database changes in real-time
+        unsubscribeHistory = onSnapshot(q, (querySnapshot) => {
+            const firestoreHistory = [];
+            querySnapshot.forEach((doc) => {
+                const data = doc.data();
+                delete data.timestamp; // Remove timestamp if not needed in local format
+                firestoreHistory.push(data);
+            });
+            
+            // Database is the single source of truth for the logged-in user
+            localStorage.setItem(window.getHistoryKey(), JSON.stringify(firestoreHistory));
+            
+            // Immediately reflect database changes in the UI on any device
             if (typeof renderHistory === 'function') renderHistory();
-        }
+            if (typeof renderReports === 'function') renderReports();
+        }, (error) => {
+            console.error("Firebase History Real-time Error:", error);
+        });
     } catch(err) {
-        console.error("History Sync Failed:", err);
+        console.error("History Setup Failed:", err);
+    }
+}
+
+// ==========================================
+//  3.0 SECURITY & PRIVACY LOGIC
+// ==========================================
+window.showActiveSessions = function() {
+    const modal = document.getElementById("modal-active-sessions");
+    const deviceName = document.getElementById("session-device-name");
+    if (modal && deviceName) {
+        // Simple User-Agent parsing for device name
+        const ua = navigator.userAgent;
+        let os = "Unknown OS";
+        let browser = "Unknown Browser";
+        
+        if (ua.indexOf("Win") !== -1) os = "Windows";
+        else if (ua.indexOf("Mac") !== -1) os = "MacOS";
+        else if (ua.indexOf("Linux") !== -1) os = "Linux";
+        else if (ua.indexOf("Android") !== -1) os = "Android";
+        else if (ua.indexOf("like Mac") !== -1) os = "iOS";
+
+        if (ua.indexOf("Chrome") !== -1) browser = "Chrome";
+        else if (ua.indexOf("Firefox") !== -1) browser = "Firefox";
+        else if (ua.indexOf("Safari") !== -1) browser = "Safari";
+        else if (ua.indexOf("Edge") !== -1) browser = "Edge";
+
+        deviceName.innerText = `${browser} on ${os}`;
+        modal.style.display = "flex";
+    }
+};
+
+window.nukeAllSessions = function() {
+    const user = auth.currentUser;
+    if (!user || (!user.email)) {
+        alert("Cannot revoke sessions. Ensure you are logged in with an email account.");
+        return;
+    }
+    const confirmReset = confirm("You are about to be logged out. A password reset email will be sent to " + user.email + ". Resetting your password will invalidate all other active sessions across all devices.\n\nProceed?");
+    if (confirmReset) {
+        import("https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js").then((firebaseAuth) => {
+            firebaseAuth.sendPasswordResetEmail(auth, user.email).then(() => {
+                alert("Password reset email sent. You will now be logged out.");
+                window.handleLogout();
+            }).catch((err) => {
+                alert("Error triggering reset: " + err.message);
+            });
+        });
+    }
+};
+
+async function enforceDataRetention(user) {
+    if (!user) return;
+    try {
+        const settings = JSON.parse(localStorage.getItem("cg_settings") || "{}");
+        if (!settings.autoDelete || settings.retention === "inf") return;
+
+        const retentionDays = parseInt(settings.retention) || 30;
+        if (retentionDays === 0) return; // 0 is handled during save directly
+
+        const cutoffTime = new Date(Date.now() - (retentionDays * 24 * 60 * 60 * 1000)).toISOString();
+        
+        const historyRef = collection(db, "users", user.uid, "history");
+        const q = query(historyRef);
+        const snapshot = await getDocs(q);
+        
+        let deletePromises = [];
+        snapshot.forEach((docSnap) => {
+            const data = docSnap.data();
+            if (data.timestamp && data.timestamp < cutoffTime) {
+                deletePromises.push(deleteDoc(docSnap.ref));
+            }
+        });
+        
+        if (deletePromises.length > 0) {
+            await Promise.all(deletePromises);
+            console.log(`Enforced Data Retention: Purged ${deletePromises.length} old scans.`);
+        }
+    } catch (err) {
+        console.error("Failed to enforce data retention:", err);
     }
 }
 
@@ -601,13 +706,19 @@ window.startScan = async function () {
     try {
         let data;
 
+        // ── Settings Injection ──
+        const settings = JSON.parse(localStorage.getItem('cg_settings') || '{}');
+        const excludeRule = settings.excludeQuotes !== false ? "- RULE: Ignore any properly cited text blocks or quotes. Do not factor citations into the plagiarism score." : "";
+        const thresholdRule = settings.matchThreshold ? `- RULE: Ignore any small structural or textual matches smaller than ${settings.matchThreshold}% of the total document size.` : "";
+        const domainsRule = settings.ignoreDomains && settings.ignoreDomains.trim() ? `- RULE: Absolutely DO NOT flag plagiarism or suggest sources from the following domains: ${settings.ignoreDomains}. Treat matches from these as safe.` : "";
+
         // ── Try backend Cloud Function first ──────────────────────────────
         try {
             console.log("Attempting backend analysis...");
             const result = await analyzeCode({
                 code: codeToScan,
                 filename: fileName,
-                options: { logic: optLogic, ai: optAI }
+                options: { logic: optLogic, ai: optAI, settings: settings }
             });
             data = result.data;
             console.log("Backend Response:", data);
@@ -647,10 +758,13 @@ You are an expert code forensic analyst. Your job is to identify which SPECIFIC 
 | Rosetta Code | Unusual or academic style, multiple language equivalents |
 | Codeforces | Competitive style, fast I/O, macro definitions like #define ll long long |
 
-## TASK:
+## TASK & CUSTOM RULES:
 1. Carefully examine the code's style, comments, variable names, and structure.
 2. Pick the SINGLE website from the table above that the code most resembles.
 3. If it's original/no match, use "GitHub" as fallback.
+${excludeRule}
+${thresholdRule}
+${domainsRule}
 
 Filename: ${fileName}
 
@@ -705,7 +819,7 @@ Return ONLY raw JSON, absolutely no markdown, no code fences, no extra text:
         localStorage.setItem('globalScanCount', currentGlobalCount.toString());
 
         // ── Save to History ───────────────────────────────────────────────
-        saveScanToHistory({
+        await saveScanToHistory({
             id: currentGlobalCount,
             filename: fileName,
             date: new Date().toLocaleDateString(),
@@ -740,6 +854,9 @@ Return ONLY raw JSON, absolutely no markdown, no code fences, no extra text:
         localStorage.setItem("explanation",     data.explanation);
         localStorage.setItem("matchedCode",     data.matched_code);
         localStorage.setItem("currentScanId",   currentGlobalCount.toString());
+
+        const settingsOuter = JSON.parse(localStorage.getItem('cg_settings') || '{}');
+        if (settingsOuter.autoReport) localStorage.setItem('triggerAutoReport', 'true');
 
         window.location.href = "report.html";
 
@@ -797,11 +914,19 @@ window.startPaperScan = async function () {
         btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Analyzing...';
 
         let data;
+        
+        // ── Settings Injection ──
+        const settings = JSON.parse(localStorage.getItem('cg_settings') || '{}');
+        const excludeRule = settings.excludeQuotes !== false ? "- RULE: Ignore any properly cited text blocks or quotes. Do not factor citations into the plagiarism score." : "";
+        const thresholdRule = settings.matchThreshold ? `- RULE: Ignore any textual matches smaller than ${settings.matchThreshold}% of the total document size.` : "";
+        const domainsRule = settings.ignoreDomains && settings.ignoreDomains.trim() ? `- RULE: Absolutely DO NOT flag plagiarism or suggest sources from the following domains: ${settings.ignoreDomains}. Treat matches from these as safe original works.` : "";
+
         try {
             console.log("Attempting backend paper analysis...");
             const result = await analyzePaper({
                 text: textToScan,
-                filename: fileName
+                filename: fileName,
+                settings: settings
             });
             data = result.data;
         } catch (backendErr) {
@@ -821,6 +946,11 @@ window.startPaperScan = async function () {
                 You are an expert academic forensic analyst. Analyze this document (${fileName}) for plagiarism, duplication against internet databases, and AI generation markers.
                 Look for sudden tone shifts, hallmark AI phrasing (e.g. "delve", "testament to", "crucial"), and known internet sources.
                 
+                CUSTOM RULES:
+                ${excludeRule}
+                ${thresholdRule}
+                ${domainsRule}
+
                 DOCUMENT TEXT:
                 '''${safeText}'''
                 
@@ -857,7 +987,7 @@ window.startPaperScan = async function () {
         currentGlobalCount++;
         localStorage.setItem('globalScanCount', currentGlobalCount.toString());
 
-        saveScanToHistory({
+        await saveScanToHistory({
             id: currentGlobalCount,
             filename: fileName,
             date: new Date().toLocaleDateString(),
@@ -896,6 +1026,9 @@ window.startPaperScan = async function () {
         localStorage.setItem("userCode",         textToScan);
         localStorage.setItem("filename",         fileName);
 
+        const settingsOuter = JSON.parse(localStorage.getItem('cg_settings') || '{}');
+        if (settingsOuter.autoReport) localStorage.setItem('triggerAutoReport', 'true');
+
         window.location.href = "report.html";
 
     } catch (error) {
@@ -910,21 +1043,47 @@ window.startPaperScan = async function () {
 //  6. HISTORY MANAGEMENT
 // ==========================================
 function saveScanToHistory(scanData) {
-    // 1. Save to Local Storage (Legacy/Anonymous support)
-    let history = JSON.parse(localStorage.getItem(window.getHistoryKey()) || "[]");
-    history.unshift(scanData); // Add to beginning
-    const finalHistory = history.slice(0, 50); // Keep last 50
-    localStorage.setItem(window.getHistoryKey(), JSON.stringify(finalHistory));
+    return new Promise(async (resolve) => {
+        // Enforce "Delete Immediately (0 days)" retention policy
+        const settings = JSON.parse(localStorage.getItem("cg_settings") || "{}");
+        if (settings.autoDelete && settings.retention === "0") {
+            console.log("Data Retention: Scan skipped saving to history due to 0-day retention setting.");
+            resolve();
+            return;
+        }
 
-    // 2. Save to Firestore for logged-in users (Persistent History)
-    const user = auth.currentUser;
-    if (user) {
-        const historyRef = doc(db, "users", user.uid, "history", scanData.id.toString());
-        setDoc(historyRef, {
-            ...scanData,
-            timestamp: new Date().toISOString()
-        }, { merge: true }).catch(err => console.error("Firestore History Error:", err));
-    }
+        // 1. Save to Local Storage (Legacy/Anonymous support)
+        let history = JSON.parse(localStorage.getItem(window.getHistoryKey()) || "[]");
+        history.unshift(scanData); // Add to beginning
+        const finalHistory = history.slice(0, 50); // Keep last 50
+        localStorage.setItem(window.getHistoryKey(), JSON.stringify(finalHistory));
+
+        // 2. Save to Firestore for logged-in users (Persistent History)
+        const user = auth.currentUser;
+        if (user) {
+            try {
+                const historyRef = doc(db, "users", user.uid, "history", scanData.id.toString());
+                const write1 = setDoc(historyRef, {
+                    ...scanData,
+                    timestamp: new Date().toISOString()
+                }, { merge: true });
+
+                const globalScanRef = doc(collection(db, "scans"));
+                const write2 = setDoc(globalScanRef, {
+                    userId: user.uid,
+                    fileName: scanData.filename || "unknown",
+                    code: scanData.user_code || "",
+                    timestamp: new Date().toISOString(),
+                    results: scanData
+                });
+
+                await Promise.all([write1, write2]);
+            } catch (err) {
+                console.error("Firestore Save Error:", err);
+            }
+        }
+        resolve();
+    });
 }
 
 function renderHistory() {
@@ -2019,17 +2178,13 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         themeToggleBtn.addEventListener('click', () => {
-            document.body.classList.toggle('light-mode');
             const isLight = document.body.classList.contains('light-mode');
-
-            if (isLight) {
-                localStorage.setItem('theme', 'light');
-                icon.className = 'fa-solid fa-moon';
-                icon.style.color = '#5e6d77'; // moon color
+            if (window.toggleThemeGlobal) {
+                window.toggleThemeGlobal(isLight ? 'dark' : 'light');
             } else {
-                localStorage.setItem('theme', 'dark');
-                icon.className = 'fa-solid fa-sun';
-                icon.style.color = ''; // reset to default
+                // Fallback if script hasn't fully loaded
+                document.body.classList.toggle('light-mode');
+                localStorage.setItem('theme', isLight ? 'dark' : 'light');
             }
         });
     }
@@ -2222,11 +2377,20 @@ window.switchSettingsTab = function(paneId, clickedTab) {
     }
 };
 
-window.saveSetting = function(key, value) {
+window.saveSetting = async function(key, value) {
     let currentConfigs = JSON.parse(localStorage.getItem('cg_settings') || '{}');
     currentConfigs[key] = value;
     localStorage.setItem('cg_settings', JSON.stringify(currentConfigs));
     
+    if (auth && auth.currentUser && db) {
+        try {
+            const docRef = doc(db, "users", auth.currentUser.uid);
+            await setDoc(docRef, { settings: currentConfigs }, { merge: true });
+        } catch (err) {
+            console.error("Failed to sync setting to Firestore:", err);
+        }
+    }
+
     // Auto-save popup
     const toast = document.createElement('div');
     toast.style.cssText = "position:fixed; bottom:20px; right:20px; background:#64ffda; color:#0f172a; padding:10px 20px; border-radius:8px; box-shadow:0 4px 12px rgba(0,0,0,0.2); z-index:9999;";
@@ -2252,10 +2416,18 @@ window.loadSettings = function() {
 
     setElem('setting-auto-delete', 'autoDelete', true);
     setElem('setting-retention', 'retention');
-    setElem('setting-exclude-quotes', 'excludeQuotes', true);
-    setElem('setting-match-threshold', 'matchThreshold');
-    setElem('setting-ignore-domains', 'ignoreDomains');
     setElem('setting-theme', 'theme');
+    
+    // Set text displays instead of inputs
+    const setDisplay = (id, val) => {
+        const el = document.getElementById(id);
+        if(el) el.innerText = val;
+    };
+    setDisplay('display-quotes', settings.excludeQuotes !== false ? 'Active' : 'Ignored');
+    setDisplay('display-threshold', (settings.matchThreshold || "5") + '%');
+    setDisplay('display-domains', settings.ignoreDomains && settings.ignoreDomains.trim() ? settings.ignoreDomains : 'No domains excluded');
+    setDisplay('display-model', localStorage.getItem('preferredModel') || 'models/gemini-2.5-flash');
+
     setElem('setting-ai-sensitivity', 'aiSensitivity');
     setElem('setting-semantic-strictness', 'semanticStrictness');
     setElem('setting-notifications-email', 'emailNotifs', true);
@@ -2279,6 +2451,39 @@ window.loadSettings = function() {
     // Load visual styles
     if(settings.theme && window.toggleThemeGlobal) toggleThemeGlobal(settings.theme, true);
     if(settings.fontSize && window.changeFontSize) changeFontSize(settings.fontSize);
+    if(settings.accentColor && window.changeAccentColor) changeAccentColor(settings.accentColor);
+};
+
+window.toggleThemeGlobal = function(mode, skipSave = false) {
+    const themeToggleBtn = document.getElementById('theme-toggle');
+    let icon = null;
+    if (themeToggleBtn) {
+        icon = themeToggleBtn.querySelector('i');
+    }
+
+    // Sync the dropdown if it exists
+    const themeSelect = document.getElementById('setting-theme');
+    if (themeSelect && themeSelect.value !== mode) {
+        themeSelect.value = mode;
+    }
+
+    if (mode === 'light') {
+        document.body.classList.add('light-mode');
+        if (icon) {
+            icon.className = 'fa-solid fa-moon';
+            icon.style.color = '#5e6d77';
+        }
+        localStorage.setItem('theme', 'light');
+        if (!skipSave) saveSetting('theme', 'light');
+    } else {
+        document.body.classList.remove('light-mode');
+        if (icon) {
+            icon.className = 'fa-solid fa-sun';
+            icon.style.color = '';
+        }
+        localStorage.setItem('theme', 'dark');
+        if (!skipSave) saveSetting('theme', 'dark');
+    }
 };
 
 window.calculateStorageQuota = function() {
@@ -2300,55 +2505,130 @@ window.calculateStorageQuota = function() {
 };
 
 window.changeFontSize = function(size) {
-    document.documentElement.style.setProperty('--base-font-size', size);
-    if (size === '14px') {
-        document.body.style.fontSize = '14px';
-    } else if (size === '18px') {
-        document.body.style.fontSize = '18px';
-    } else {
-        document.body.style.fontSize = '16px';
-    }
+    document.documentElement.style.fontSize = size;
+    document.body.style.fontSize = size;
     saveSetting('fontSize', size);
 };
 
-window.changeAccentColor = function(color) {
-    document.documentElement.style.setProperty('--primary', color);
-    document.documentElement.style.setProperty('--cyan', color);
-    document.documentElement.style.setProperty('--primary-cyan', color);
+window.changeAccentColor = function(themeName) {
+    if (themeName === '#00f0ff') themeName = 'cyan';
+    if (themeName === '#bd93f9') themeName = 'purple';
+    if (themeName === '#50fa7b') themeName = 'green';
+    if (themeName === '#ff79c6') themeName = 'pink';
+    if (themeName && themeName.startsWith('#')) themeName = 'default';
+
+    document.documentElement.style.removeProperty('--primary');
+    document.documentElement.style.removeProperty('--cyan');
+    document.documentElement.style.removeProperty('--primary-cyan');
     
-    // Also update any elements that might not use variables but need immediate update
     const btns = document.querySelectorAll('.btn-primary, .btn-scan, .scan-btn, .btn-compare-scan');
     btns.forEach(b => {
-        if (!b.classList.contains('btn-outline')) {
-            b.style.backgroundColor = color;
-            b.style.borderColor = color;
-        }
+        b.style.removeProperty('background-color');
+        b.style.removeProperty('border-color');
     });
 
-    // Update charts if they exist
     const charts = document.querySelectorAll('.circular-chart.green .circle');
-    charts.forEach(c => c.style.stroke = color);
+    charts.forEach(c => c.style.removeProperty('stroke'));
 
-    saveSetting('accentColor', color);
+    if (themeName === 'default' || !themeName) {
+        document.body.removeAttribute('data-accent');
+    } else {
+        document.body.setAttribute('data-accent', themeName);
+    }
+
+    saveSetting('accentColor', themeName || 'default');
 };
 
-window.exportDataBackup = function() {
-    const backupData = {
-        settings: JSON.parse(localStorage.getItem('cg_settings') || '{}'),
-        scans: JSON.parse(localStorage.getItem(window.getHistoryKey()) || '[]'),
-        timestamp: new Date().toISOString()
-    };
-    
-    const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `codeguard_backup_${new Date().getTime()}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+window.exportDataBackup = async function() {
+    const backupBtn = document.querySelector('button[onclick="exportDataBackup()"]');
+    if (backupBtn) {
+        backupBtn.disabled = true;
+        backupBtn.innerText = "Generating ZIP...";
+    }
+
+    try {
+        const scans = JSON.parse(localStorage.getItem(window.getHistoryKey()) || '[]');
+        if (!scans || scans.length === 0) {
+            alert("No scan history to export.");
+            return;
+        }
+
+        const preferredExport = localStorage.getItem('preferredExport') || 'json';
+        const zip = new JSZip();
+
+        for (let i = 0; i < scans.length; i++) {
+            const scan = scans[i];
+            const scanId = scan.id || `scan_${i}`;
+            const filename = scan.filename || "unknown.py";
+            const dateStr = scan.date || new Date().toISOString().split('T')[0];
+            const score = scan.score || scan.plagiarism_score || 0;
+            const ai = scan.aiScore || scan.ai_score || 0;
+            const source = scan.source || scan.matched_source || "None";
+            const riskLevel = scan.risk || "LOW";
+            const explanation = scan.explanation || "No explanation attached.";
+
+            if (preferredExport === 'csv') {
+                const headers = ['ID', 'Filename', 'Date', 'Status', 'Risk', 'Plagiarism_Score', 'AI_Score', 'Detected_Source'];
+                const row = [scanId, filename, dateStr, 'Completed', riskLevel, score, ai, `"${source}"`];
+                const csvContent = headers.join(',') + '\n' + row.join(',');
+                zip.file(`CodeGuard_Report_${scanId}.csv`, csvContent);
+            } else if (preferredExport === 'pdf') {
+                const reportHTML = `
+                    <div style="width: 100%; font-family: 'Helvetica', sans-serif; background: #ffffff; color: #1a1a1a; padding: 20px;">
+                        <h2>CodeGuard AI Report #${scanId}</h2>
+                        <p><strong>Date:</strong> ${dateStr}</p>
+                        <hr>
+                        <p><strong>Target File:</strong> ${filename}</p>
+                        <p><strong>Risk Level:</strong> ${riskLevel}</p>
+                        <p><strong>Plagiarism Score:</strong> ${score}%</p>
+                        <p><strong>AI Generation Probability:</strong> ${ai}%</p>
+                        <p><strong>Most Likely Source:</strong> ${source}</p>
+                        <hr>
+                        <h3>Analysis</h3>
+                        <p>${explanation}</p>
+                    </div>
+                `;
+                const tempDiv = document.createElement('div');
+                tempDiv.innerHTML = reportHTML;
+                const opt = {
+                    margin: 0.5,
+                    filename: `Report_${scanId}.pdf`,
+                    html2canvas: { scale: 1.5, logging: false },
+                    jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' }
+                };
+                
+                try {
+                    // html2pdf can output a blob promise
+                    const pdfBlob = await html2pdf().set(opt).from(tempDiv).output('blob');
+                    zip.file(`CodeGuard_Report_${scanId}.pdf`, pdfBlob);
+                } catch(err) {
+                    console.error("PDF generation skipped", err);
+                    zip.file(`CodeGuard_Report_${scanId}.json`, JSON.stringify(scan, null, 4));
+                }
+            } else {
+                // Default to JSON
+                zip.file(`CodeGuard_Report_${scanId}.json`, JSON.stringify(scan, null, 4));
+            }
+        }
+
+        const zipBlob = await zip.generateAsync({ type: "blob" });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(zipBlob);
+        a.download = `CodeGuard_Backup_${new Date().getTime()}.zip`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(a.href);
+
+    } catch(err) {
+        console.error("ZIP Export Error:", err);
+        alert("Failed to export backup.");
+    } finally {
+        if (backupBtn) {
+            backupBtn.disabled = false;
+            backupBtn.innerText = "Download Backup";
+        }
+    }
 };
 
 window.toggleIntegration = function(btnId, serviceName) {
@@ -2437,6 +2717,46 @@ window.downloadCurrentReport = function() {
     // Get current date MM/DD/YYYY
     const today = new Date();
     const dateStr = `${today.getMonth()+1}/${today.getDate()}/${today.getFullYear()}`;
+
+    const preferredExport = localStorage.getItem('preferredExport') || 'pdf';
+    
+    if (preferredExport === 'json') {
+        const scanData = {
+            id: scanId,
+            filename: filename,
+            date: dateStr,
+            status: 'Completed',
+            risk: riskLevel,
+            score: Number(score),
+            aiScore: Number(ai),
+            source: source,
+            source_url: sourceUrl,
+            explanation: explanation,
+            user_code: userCode
+        };
+        const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(scanData, null, 4));
+        const anchor = document.createElement('a');
+        anchor.href = dataStr;
+        anchor.download = `CodeGuard_Report_${scanId}.json`;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        return;
+    }
+    
+    if (preferredExport === 'csv') {
+        const headers = ['ID', 'Filename', 'Date', 'Status', 'Risk', 'Plagiarism_Score', 'AI_Score', 'Detected_Source'];
+        const row = [scanId, filename, dateStr, 'Completed', riskLevel, score, ai, `"${source}"`];
+        const csvContent = headers.join(',') + '\n' + row.join(',');
+        const dataStr = "data:text/csv;charset=utf-8," + encodeURIComponent(csvContent);
+        const anchor = document.createElement('a');
+        anchor.href = dataStr;
+        anchor.download = `CodeGuard_Report_${scanId}.csv`;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        return;
+    }
 
     const reportHTML = `
         <div style="width: 100%; font-family: 'Georgia', serif; background: #ffffff; color: #1a1a1a; box-sizing: border-box; text-align: left; padding: 10px;">
@@ -2536,6 +2856,16 @@ window.downloadCurrentReport = function() {
 //  SCROLL ANIMATIONS OBSERVER
 // ==========================================
 document.addEventListener('DOMContentLoaded', () => {
+    // Auto Generate Report Check
+    if (window.location.pathname.includes('report.html') && localStorage.getItem('triggerAutoReport') === 'true') {
+        localStorage.removeItem('triggerAutoReport');
+        setTimeout(() => {
+            if (typeof window.downloadCurrentReport === 'function') {
+                window.downloadCurrentReport();
+            }
+        }, 1500);
+    }
+
     const observerOptions = {
         root: null,
         rootMargin: '0px',

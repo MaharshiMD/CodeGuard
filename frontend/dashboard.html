@@ -429,8 +429,6 @@ Source: Wikipedia.com</textarea>
                             <span class="nav-group-title">Engine</span>
                             <ul class="settings-nav">
                                 <li class="settings-nav-item" onclick="switchSettingsTab('set-plagiarism', this)"><i class="fa-solid fa-magnifying-glass-chart"></i> Detection Rules</li>
-                                <li class="settings-nav-item" onclick="switchSettingsTab('set-ai', this)"><i class="fa-solid fa-robot"></i> Advanced AI Config</li>
-                                <li class="settings-nav-item" onclick="switchSettingsTab('set-performance', this)"><i class="fa-solid fa-gauge-high"></i> Performance</li>
                             </ul>
                         </div>
 
@@ -438,18 +436,11 @@ Source: Wikipedia.com</textarea>
                             <span class="nav-group-title">Output</span>
                             <ul class="settings-nav">
                                 <li class="settings-nav-item" onclick="switchSettingsTab('set-reports', this)"><i class="fa-solid fa-file-pdf"></i> Report Formatting</li>
-                                <li class="settings-nav-item" onclick="switchSettingsTab('set-notifications', this)"><i class="fa-solid fa-bell"></i> Notifications</li>
+
                                 <li class="settings-nav-item" onclick="switchSettingsTab('set-storage', this)"><i class="fa-solid fa-hard-drive"></i> Storage & Files</li>
                             </ul>
                         </div>
 
-                        <div class="settings-nav-group mt-4">
-                            <span class="nav-group-title">Workspace</span>
-                            <ul class="settings-nav">
-                                <li class="settings-nav-item" onclick="switchSettingsTab('set-team', this)"><i class="fa-solid fa-users"></i> Team Collaboration</li>
-                                <li class="settings-nav-item" onclick="switchSettingsTab('set-integrations', this)"><i class="fa-solid fa-puzzle-piece"></i> Integrations & API</li>
-                            </ul>
-                        </div>
 
                         <div class="settings-nav-group mt-4">
                             <span class="nav-group-title">System</span>
@@ -507,16 +498,42 @@ Source: Wikipedia.com</textarea>
                                         <label>Two-Factor Authentication (2FA)</label>
                                         <span class="text-muted text-sm">Require code from Authenticator app.</span>
                                     </div>
-                                    <button class="btn-compare-light text-sm" onclick="alert('Multi-factor authentication will be configured via Firebase shortly.')">Enable 2FA</button>
+                                    <button class="btn-compare-light text-sm" onclick="alert('Firebase TOTP requires Identity Platform (Blaze Plan Billing).\nPlease upgrade to enable 2FA.')">Upgrade Plan for 2FA</button>
                                 </div>
                                 <div class="setting-item flex-between mt-4">
                                     <div>
                                         <label>Active Sessions</label>
                                         <span class="text-muted text-sm">Review devices logged into your account.</span>
                                     </div>
-                                    <button class="btn-compare-light text-sm" onclick="alert('You are currently only logged in on this browser instance.')">View Devices</button>
+                                    <button class="btn-compare-light text-sm" onclick="showActiveSessions()">View Devices</button>
                                 </div>
                             </div>
+
+                            <!-- Active Sessions Modal -->
+                            <div id="modal-active-sessions" class="modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:9999; align-items:center; justify-content:center;">
+                                <div class="modal-content" style="background:var(--bg-main); border:1px solid #233554; border-radius:12px; width:90%; max-width:500px; padding:30px; position:relative;">
+                                    <button onclick="document.getElementById('modal-active-sessions').style.display='none'" style="position:absolute; top:20px; right:20px; background:none; border:none; color:var(--text-muted); cursor:pointer; font-size:1.2rem;"><i class="fa-solid fa-xmark"></i></button>
+                                    <h3 style="color:var(--text-main); margin-bottom:15px; font-size:1.4rem;">Active Sessions</h3>
+                                    <p class="settings-subtitle">Devices currently authorized to access your account.</p>
+                                    
+                                    <div style="background: color-mix(in srgb, var(--primary) 10%, transparent); border: 1px solid color-mix(in srgb, var(--primary) 20%, transparent); border-radius: 8px; padding: 15px; margin-bottom: 25px;">
+                                        <div style="display:flex; align-items:center; gap:15px;">
+                                            <i class="fa-solid fa-laptop" style="color:var(--primary); font-size:1.5rem;"></i>
+                                            <div>
+                                                <h4 style="color:var(--text-main); margin-bottom:4px; font-size:1rem;" id="session-device-name">Current Device</h4>
+                                                <p style="color:var(--primary); font-size:0.85rem;"><i class="fa-solid fa-circle" style="font-size:0.5rem; vertical-align:middle; margin-right:4px;"></i> Active Now</p>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="setting-group-card danger" style="margin-bottom:0; padding:20px;">
+                                        <h4 style="border-bottom:none; margin-bottom:10px;"><i class="fa-solid fa-triangle-exclamation"></i> Revoke Other Sessions</h4>
+                                        <p style="color:var(--text-muted); font-size:0.9rem; margin-bottom:15px; line-height:1.5;">To securely log out any unauthorized devices, you must trigger a global session reset by resetting your password.</p>
+                                        <button class="settings-input" style="width:100%; text-align:center; background:rgba(255, 95, 86, 0.1); color:#ff5f56; border-color:rgba(255, 95, 86, 0.3); font-weight:bold; cursor:pointer;" onclick="nukeAllSessions()">Reset Password & Logout All</button>
+                                    </div>
+                                </div>
+                            </div>
+
 
                             <div class="setting-group-card">
                                 <h4>Data Retention & GDPR</h4>
@@ -548,11 +565,7 @@ Source: Wikipedia.com</textarea>
                                 <h4>Engine Preference</h4>
                                 <div class="setting-item">
                                     <label>Default Analysis Engine Model</label>
-                                    <select id="setting-model-select" class="settings-input" onchange="localStorage.setItem('preferredModel', this.value)">
-                                        <option value="models/gemini-2.5-flash">Gemini 2.5 Flash (Fastest - Default)</option>
-                                        <option value="models/gemini-2.5-pro">Gemini 2.5 Pro (Most Accurate)</option>
-                                        <option value="models/gemini-1.5-flash-8b">Gemini 1.5 Flash-8B (Lightweight)</option>
-                                    </select>
+                                    <div class="text-primary mt-2" id="display-model" style="font-family: var(--font-code); background: rgba(255,255,255,0.05); padding: 8px 12px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.1);">models/gemini-2.5-flash</div>
                                 </div>
                             </div>
 
@@ -563,18 +576,18 @@ Source: Wikipedia.com</textarea>
                                         <label>Exclude Quotes & References</label>
                                         <span class="text-muted text-sm">Ignore properly cited text blocks.</span>
                                     </div>
-                                    <label class="switch"><input type="checkbox" id="setting-exclude-quotes" checked onchange="saveSetting('excludeQuotes', this.checked)"><span class="slider round"></span></label>
+                                    <div class="badge" id="display-quotes" style="background: rgba(100,255,218,0.1); color: var(--primary); padding: 5px 10px; border-radius: 4px;">Active</div>
                                 </div>
                                 <div class="setting-item flex-between mt-4">
                                     <div>
                                         <label>Ignore Small Matches (Threshold %)</label>
                                         <span class="text-muted text-sm">Ignores matches smaller than this size.</span>
                                     </div>
-                                    <input type="range" id="setting-match-threshold" min="0" max="25" value="5" style="width: 150px;" onchange="saveSetting('matchThreshold', this.value)">
+                                    <div class="badge" id="display-threshold" style="background: rgba(100,255,218,0.1); color: var(--primary); padding: 5px 10px; border-radius: 4px;">5%</div>
                                 </div>
                                 <div class="setting-item mt-4">
                                     <label>Exclude Specific Domains</label>
-                                    <input type="text" id="setting-ignore-domains" class="settings-input" placeholder="e.g. stackoverflow.com, github.com" onchange="saveSetting('ignoreDomains', this.value)">
+                                    <div class="text-primary mt-2" id="display-domains" style="font-family: var(--font-code); background: rgba(255,255,255,0.05); padding: 8px 12px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.1);">No domains excluded</div>
                                 </div>
                             </div>
                         </div>
@@ -609,10 +622,11 @@ Source: Wikipedia.com</textarea>
                                         <span class="text-muted text-sm block">Change the primary interface hue.</span>
                                     </div>
                                     <div style="display: flex; gap: 10px;">
-                                        <button onclick="changeAccentColor('#00f0ff')" style="width:24px; height:24px; border-radius:50%; background:#00f0ff; border:none; cursor:pointer;" title="Cyan (Default)"></button>
-                                        <button onclick="changeAccentColor('#bd93f9')" style="width:24px; height:24px; border-radius:50%; background:#bd93f9; border:none; cursor:pointer;" title="Purple"></button>
-                                        <button onclick="changeAccentColor('#50fa7b')" style="width:24px; height:24px; border-radius:50%; background:#50fa7b; border:none; cursor:pointer;" title="Green"></button>
-                                        <button onclick="changeAccentColor('#ff79c6')" style="width:24px; height:24px; border-radius:50%; background:#ff79c6; border:none; cursor:pointer;" title="Pink"></button>
+                                        <button onclick="changeAccentColor('default')" style="width:24px; height:24px; border-radius:50%; background: linear-gradient(135deg, #64ffda 50%, #0284c7 50%); border:none; cursor:pointer;" title="Default Auto Theme"></button>
+                                        <button onclick="changeAccentColor('cyan')" style="width:24px; height:24px; border-radius:50%; background: linear-gradient(135deg, #00f0ff 50%, #0284c7 50%); border:none; cursor:pointer;" title="Cyan"></button>
+                                        <button onclick="changeAccentColor('purple')" style="width:24px; height:24px; border-radius:50%; background: linear-gradient(135deg, #bd93f9 50%, #7e22ce 50%); border:none; cursor:pointer;" title="Purple"></button>
+                                        <button onclick="changeAccentColor('green')" style="width:24px; height:24px; border-radius:50%; background: linear-gradient(135deg, #50fa7b 50%, #15803d 50%); border:none; cursor:pointer;" title="Green"></button>
+                                        <button onclick="changeAccentColor('pink')" style="width:24px; height:24px; border-radius:50%; background: linear-gradient(135deg, #ff79c6 50%, #be185d 50%); border:none; cursor:pointer;" title="Pink"></button>
                                     </div>
                                 </div>
                             </div>
@@ -636,26 +650,6 @@ Source: Wikipedia.com</textarea>
                                 <div class="setting-item mt-4">
                                     <label>Semantic Similarity Strictness</label>
                                     <input type="range" id="setting-semantic-strictness" min="0" max="100" value="70" style="width: 100%;" onchange="saveSetting('semanticStrictness', this.value)">
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- 6. Notifications -->
-                        <div id="set-notifications" class="settings-pane" style="display: none;">
-                            <h3><i class="fa-solid fa-bell"></i> Notifications</h3>
-                            <div class="setting-group-card">
-                                <div class="setting-item flex-between">
-                                    <div>
-                                        <label>Email Notifications</label>
-                                        <span class="text-muted text-sm">Summary email when scans finish.</span>
-                                    </div>
-                                    <label class="switch"><input type="checkbox" id="setting-notifications-email" onchange="saveSetting('emailNotifs', this.checked)"><span class="slider round"></span></label>
-                                </div>
-                                <div class="setting-item flex-between mt-4">
-                                    <div>
-                                        <label>Weekly Usage Summary</label>
-                                    </div>
-                                    <label class="switch"><input type="checkbox" id="setting-notifications-weekly" onchange="saveSetting('weeklyStats', this.checked)"><span class="slider round"></span></label>
                                 </div>
                             </div>
                         </div>
@@ -731,56 +725,14 @@ Source: Wikipedia.com</textarea>
                             </div>
                         </div>
 
-
-                        <!-- 11. Team Collaboration -->
-                        <div id="set-team" class="settings-pane" style="display: none;">
-                            <h3><i class="fa-solid fa-users"></i> Team & Collaboration</h3>
-                            <div class="setting-group-card">
-                                <div class="flex-between mb-4">
-                                    <h4>Team Members</h4>
-                                    <div style="display: flex; gap: 8px;">
-                                        <input type="email" id="team-invite-email" class="settings-input" placeholder="colleague@company.com" style="width: 200px; padding: 4px 10px;">
-                                        <button class="btn-compare-light text-sm" onclick="inviteTeamMember()">Invite</button>
-                                    </div>
-                                </div>
-                                <ul id="team-member-list" style="list-style: none; padding: 0;">
-                                    <!-- Populated by script or default admin -->
-                                </ul>
-                            </div>
-                        </div>
-
-                        <!-- 12. Integrations -->
-                        <div id="set-integrations" class="settings-pane" style="display: none;">
-                            <h3><i class="fa-solid fa-puzzle-piece"></i> Integrations & API</h3>
-                            <div class="setting-group-card">
-                                <h4>API Access Key</h4>
-                                <p class="text-muted text-sm mb-2">Use this key to authenticate requests to the CodeGuard public API.</p>
-                                <div class="setting-item flex-between" style="gap: 10px; margin-bottom: 15px;">
-                                    <input type="text" id="setting-api-key" class="settings-input" placeholder="You haven't generated a key yet..." disabled style="background: rgba(255,255,255,0.05); color: #00f0ff; letter-spacing: 1px; font-family: monospace;">
-                                    <button class="btn-compare-light text-sm" onclick="copyApiKey()" title="Copy to clipboard"><i class="fa-solid fa-copy"></i></button>
-                                </div>
-                                <button id="btn-generate-api" class="btn-compare-transparent text-sm mb-4" onclick="generateApiKey()">Generate New API Key</button>
-                                
-                                <h4 class="mt-4">LMS Syncing</h4>
-                                <div class="setting-item flex-between">
-                                    <span><i class="fa-brands fa-google"></i> Google Classroom</span>
-                                    <button id="lms-google-btn" class="btn-primary text-sm" onclick="toggleIntegration('lms-google-btn', 'Google Classroom')">Connect</button>
-                                </div>
-                                <div class="setting-item flex-between mt-2">
-                                    <span><i class="fa-solid fa-graduation-cap"></i> Moodle Server</span>
-                                    <button id="lms-moodle-btn" class="btn-primary text-sm" onclick="toggleIntegration('lms-moodle-btn', 'Moodle Server')">Connect</button>
-                                </div>
-                            </div>
-                        </div>
-
                         <!-- 13. Legal -->
                         <div id="set-legal" class="settings-pane" style="display: none;">
                             <h3><i class="fa-solid fa-scale-balanced"></i> Legal & Compliance</h3>
                             <div class="setting-group-card">
                                 <ul style="list-style: none; padding: 0; line-height: 2.5;">
-                                    <li><a href="privacy.html" class="text-blue">Terms & Conditions <i class="fa-solid fa-external-link text-xs"></i></a></li>
+                                    <li><a href="terms.html" class="text-blue">Terms & Conditions <i class="fa-solid fa-external-link text-xs"></i></a></li>
                                     <li><a href="privacy.html" class="text-blue">Privacy Policy <i class="fa-solid fa-external-link text-xs"></i></a></li>
-                                    <li><a href="privacy.html" class="text-blue">Data Processing Agreement (DPA) <i class="fa-solid fa-external-link text-xs"></i></a></li>
+                                    <li><a href="dpa.html" class="text-blue">Data Processing Agreement (DPA) <i class="fa-solid fa-external-link text-xs"></i></a></li>
                                 </ul>
                             </div>
                         </div>
@@ -806,8 +758,8 @@ Source: Wikipedia.com</textarea>
                                 <h4 style="color: var(--primary); margin-bottom: 15px;">Fast Support</h4>
                                 <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 20px;">Need technical help? Our team usually responds within 24 hours.</p>
                                 <div style="display: flex; gap: 15px; flex-wrap: wrap;">
-                                    <button class="btn-primary" style="flex: 1; min-width: 200px;" onclick="window.location.href='mailto:support@codeguard.ai'"><i class="fa-solid fa-envelope"></i> Open Support Ticket</button>
-                                    <button class="btn-compare-light" style="flex: 1; min-width: 200px;" onclick="window.location.href='#'"><i class="fa-solid fa-book"></i> View Documentation</button>
+                                    <button class="btn-primary" style="flex: 1; min-width: 200px;" onclick="window.location.href='mailto:maharshidihora@gmail.com'"><i class="fa-solid fa-envelope"></i> Open Support Ticket</button>
+                                    <button class="btn-compare-light" style="flex: 1; min-width: 200px;" onclick="window.location.href='docs.html'"><i class="fa-solid fa-book"></i> View Documentation</button>
                                 </div>
                             </div>
 

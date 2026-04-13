@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Documentation | CodeGuard AI</title>
+    <meta name="theme-color" content="#0a192f">
+    <link rel="manifest" href="manifest.json">
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;600&family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="styles.css?v=5">
+    <style>
+        .page-content { padding: 60px 20px 80px; color: var(--text-color, #e2e8f0); max-width: 900px; margin: auto; line-height: 1.8; }
+        .page-content h3 { color: var(--highlight-color, #00f0ff); margin: 40px 0 15px; font-size: 1.5rem; }
+        .page-content p { margin-bottom: 20px; font-size: 1.1rem; }
+        .page-content ul { margin-left: 20px; margin-bottom: 25px; list-style-type: disc; }
+        .page-content li { margin-bottom: 10px; font-size: 1.1rem; }
+        .last-updated { text-align: center; color: #8892b0; font-style: italic; margin-bottom: 40px !important; }
+        .setup-card { background: var(--bg-card, #112240); padding: 20px; border-radius: 8px; margin-bottom: 20px; border-left: 4px solid var(--primary, #00f0ff); }
+    </style>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="container">
+            <div class="logo">
+                <a href="index.html" style="text-decoration:none; color:inherit;"><i class="fa-solid fa-shield-halved"></i> CodeGuard<span>.AI</span></a>
+            </div>
+            <ul class="nav-links">
+                <li><a href="index.html#features">Features</a></li>
+                <li><a href="index.html#technology">Engine</a></li>
+                <li>
+                    <button id="theme-toggle" class="theme-toggle-btn" title="Toggle Light Mode" style="margin-right: 15px;">
+                        <i class="fa-solid fa-sun"></i>
+                    </button>
+                </li>
+                <li><a href="login.html" class="btn-login">Login</a></li>
+                <li><a href="signup.html" class="btn-primary">Get Started</a></li>
+            </ul>
+            <div class="hamburger">
+                <i class="fa-solid fa-bars"></i>
+            </div>
+        </div>
+    </nav>
+
+    <header class="hero">
+        <div class="container" style="text-align: center;">
+            <h1>Official <span class="highlight">Documentation</span></h1>
+        </div>
+    </header>
+
+    <section class="page-content">
+        <p class="last-updated">Last Updated: April 2026</p>
+
+        <h3>Getting Started</h3>
+        <p>Welcome to the CodeGuard AI platform. CodeGuard is designed to analyze software submissions for structural plagiarism, AI generation (like ChatGPT and GitHub Copilot), and code-logic theft regardless of variable renaming or language translation.</p>
+
+        <div class="setup-card">
+            <h4 style="color: var(--white); margin-bottom: 10px;">1. Create an Account</h4>
+            <p style="margin: 0;">Sign up using email to begin. Your scan history is securely tied to your profile and backed up for cross-device retrieval.</p>
+        </div>
+        
+        <div class="setup-card">
+            <h4 style="color: var(--white); margin-bottom: 10px;">2. Access the Dashboard</h4>
+            <p style="margin: 0;">Once logged in, click <strong>Dashboard</strong> to enter the forensic console. Here you will find the main tools for scanning, history tracking, and exporting.</p>
+        </div>
+
+        <h3>Running a Scan</h3>
+        <ul>
+            <li>Navigate to the <strong>New Scan</strong> tab on your dashboard.</li>
+            <li>You can paste code directly into the text editor, drag-and-drop a single source file, or upload a `.zip` file natively for bulk processing.</li>
+            <li>Choose your preferred processing model in the settings (Fast Model vs Deep Model).</li>
+            <li>Click <strong>Analyze Code</strong>. Processing usually completes within seconds.</li>
+        </ul>
+
+        <h3>Reading the Report</h3>
+        <p>After scanning, the engine outputs three metrics:</p>
+        <ul>
+            <li><strong>Plagiarism Score:</strong> The percentage of logic that resembles known sources, peers, or public repositories.</li>
+            <li><strong>AI Score:</strong> The probability that the provided code segment was strictly machine-generated.</li>
+            <li><strong>Risk Analysis:</strong> A detailed qualitative breakdown provided by our LLM pipeline explaining *why* the code was flagged.</li>
+        </ul>
+        <p>You can export any report by checking your preferred format in <strong>Settings</strong>, and subsequently downloading it.</p>
+
+        <h3>Data Backup & Storage</h3>
+        <p>We process your data through secure edge functions and save your records privately bound to your identity. Head to <strong>Settings > Backup & Recovery</strong> to instantly generate a portable ZIP archive containing all your scans.</p>
+
+        <h3>Need More Help?</h3>
+        <p>If you encounter bugs, need extended quotas, or have general feedback, contact us at <strong>maharshidihora@gmail.com</strong>.</p>
+    </section>
+
+    <script type="module" src="script.js"></script>
+</body>
+</html>
